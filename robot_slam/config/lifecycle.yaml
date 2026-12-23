@@ -1,0 +1,18 @@
+# Lifecycle managers of robot_slam. node_names is set by the launch files (it depends on localization:=).
+#
+# bond_timeout: if a managed node sends no heartbeat for this long, the manager brings the whole
+# group down (and, with attempt_respawn_reconnection, back up when the node answers again).
+# Heavily loaded simulations (Gazebo GUI + RViz) can starve a node for >10 s, so 20 s here.
+lifecycle_manager_localization:
+  ros__parameters:
+    autostart: true
+    bond_timeout: 20.0
+    attempt_respawn_reconnection: true
+    bond_respawn_max_duration: 10.0
+
+lifecycle_manager_slam:
+  ros__parameters:
+    autostart: true
+    bond_timeout: 20.0
+    attempt_respawn_reconnection: true
+    bond_respawn_max_duration: 10.0

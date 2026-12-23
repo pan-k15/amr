@@ -1,0 +1,30 @@
+mission_runner:
+  ros__parameters:
+    default_route: pickup_drop     # queued at start; "" = wait for /mission_request
+    loops: 2                       # times default_route is queued; 0 = repeat forever
+    dwell_time: 3.0                # s at each station (simulated load / unload)
+    battery_low: 0.20              # go to the dock below this (BatteryState.percentage, 0..1)
+    battery_resume: 0.90           # undock and resume once charged to this
+    localizer: amcl                # node waitUntilNav2Active() waits for (amcl | slam_toolbox)
+    status_rate: 2.0          # Hz, wall clock (keeps reporting even if the sim clock stalls)
+    request_timeout: 10.0     # s wall: goal accept / cancel answer from Nav2
+    max_leg_time: 600.0       # s sim: cancel a navigation / docking task that runs longer
+    charge_timeout: 20.0      # s sim: docked but battery not rising -> undock and dock again
+
+fake_battery:
+  ros__parameters:
+    # Accelerated for the sim demo: ~0.2 of capacity per 100 m loop, so the low-battery dock
+    # happens within two pickup/drop loops. Real pack: drain_per_meter ~0.0005.
+    initial_percentage: 0.40
+    drain_per_meter: 0.002
+    idle_drain_per_s: 0.00005
+    charge_per_s: 0.01
+    capacity_ah: 40.0
+    nominal_voltage: 48.0
+    rate: 1.0                      # Hz
+    # "docked" == base_footprint within dock_radius of the docked pose (map frame) and not moving
+    dock_pose: [-4.03, -4.0]
+    dock_radius: 0.12
+    global_frame: map
+    base_frame: base_footprint
+    odom_topic: /odometry/filtered

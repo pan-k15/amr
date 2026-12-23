@@ -1,0 +1,16 @@
+# robot_slam/scan_merger.py: /scan_front + /scan_rear -> /scan (360 deg, in output_frame).
+# Inputs are left untouched (Nav2 costmaps still use them individually).
+scan_merger:
+  ros__parameters:
+    input_topics: ["/scan_front", "/scan_rear"]
+    output_topic: /scan
+    output_frame: base_link
+    angle_min: -3.14159265
+    angle_max: 3.14159265
+    angle_increment: 0.00872665     # 0.5 deg
+    range_min: 0.10
+    range_max: 12.5                  # 12 m lidar + offset of the corner mounts from base_link
+    max_time_offset: 0.15            # s; drop the partner scan if older than this
+    # Points inside this box (output_frame) are the robot itself (lidar edge beams graze the chassis)
+    # footprint 0.70 x 0.50 + 0.03 m margin
+    body_box: [-0.38, 0.38, -0.28, 0.28]   # [x_min, x_max, y_min, y_max]

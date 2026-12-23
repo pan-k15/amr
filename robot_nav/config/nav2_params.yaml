@@ -1,0 +1,562 @@
+# Nav2 (Jazzy 1.3.x) parameters for the warehouse AMR.
+# Base: nav2_bringup/params/nav2_params.yaml. Localization (AMCL / slam_toolbox) lives in robot_slam.
+#
+# cmd_vel chain (stamped everywhere, enable_stamped_cmd_vel: true):
+#   controller_server / behavior_server -> cmd_vel_nav -> velocity_smoother -> cmd_vel_smoothed
+#   -> collision_monitor -> /cmd_vel -> diff_drive_controller
+#   docking_server -> /cmd_vel directly (slow, has its own collision check; must be able to touch the dock)
+#
+# Robot: 0.70 x 0.50 m (+0.05 m footprint_padding), 0.8 m/s in sim (1.2 m/s robot max), 0.5 m/s^2.
+
+bt_navigator:
+  ros__parameters:
+    global_frame: map
+    robot_base_frame: base_footprint
+    odom_topic: /odometry/filtered
+    bt_loop_duration: 10
+    # ms a BT action node waits for a server to ACCEPT a goal. The 20 ms default fails legs instantly
+    # when the machine is loaded (Gazebo GUI + RViz): 'Timed out ... acknowledge goal request'.
+    default_server_timeout: 500
+    wait_for_service_timeout: 1000
+    action_server_result_timeout: 900.0
+    navigators: ["navigate_to_pose", "navigate_through_poses"]
+    navigate_to_pose:
+      plugin: "nav2_bt_navigator::NavigateToPoseNavigator"
+    navigate_through_poses:
+      plugin: "nav2_bt_navigator::NavigateThroughPosesNavigator"
+    error_code_names:
+      - compute_path_error_code
+      - follow_path_error_code
+
+controller_server:
+  ros__parameters:
+    enable_stamped_cmd_vel: true
+    controller_frequency: 20.0
+    # sim: voxel raytracing of the depth cloud under load can exceed the 0.3 s default -> aborted goals
+    costmap_update_timeout: 1.0
+    min_x_velocity_threshold: 0.001
+    min_y_velocity_threshold: 0.5
+    min_theta_velocity_threshold: 0.001
+    failure_tolerance: 0.3
+    odom_topic: /odometry/filtered
+    speed_limit_topic: /speed_limit
+    progress_checker_plugins: ["progress_checker"]
+    goal_checker_plugins: ["general_goal_checker"]
+    controller_plugins: ["FollowPath"]
+    use_realtime_priority: false
+
+    progress_checker:
+      plugin: "nav2_controller::SimpleProgressChecker"
+      required_movement_radius: 0.5
+      movement_time_allowance: 15.0
+    general_goal_checker:
+      stateful: true
+      plugin: "nav2_controller::SimpleGoalChecker"
+      xy_goal_tolerance: 0.15
+      yaw_goal_tolerance: 0.15
+
+    # ---- Regulated Pure Pursuit (default) ----
+    FollowPath:
+      plugin: "nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController"
+      desired_linear_vel: 0.8
+      lookahead_dist: 0.8
+      min_lookahead_dist: 0.4
+      max_lookahead_dist: 1.5
+      lookahead_time: 1.5
+      use_velocity_scaled_lookahead_dist: true
+      rotate_to_heading_angular_vel: 1.0
+      transform_tolerance: 0.2
+      min_approach_linear_velocity: 0.05
+      approach_velocity_scaling_dist: 0.8
+      use_collision_detection: true
+      max_allowed_time_to_collision_up_to_carrot: 1.5
+      use_regulated_linear_velocity_scaling: true
+      use_cost_regulated_linear_velocity_scaling: true
+      regulated_linear_scaling_min_radius: 0.9
+      regulated_linear_scaling_min_speed: 0.25
+      cost_scaling_dist: 0.6
+      cost_scaling_gain: 1.0
+      inflation_cost_scaling_factor: 3.0
+      use_fixed_curvature_lookahead: false
+      curvature_lookahead_dist: 1.0
+      use_rotate_to_heading: true          # diff drive: spin in place towards the path / goal
+      rotate_to_heading_min_angle: 0.785
+      max_angular_accel: 2.0
+      allow_reversing: false
+      max_robot_pose_search_dist: 10.0
+      interpolate_curvature_after_goal: false
+
+    # ---- MPPI alternative: comment the RPP block above, uncomment below ----
+    # FollowPath:
+    #   plugin: "nav2_mppi_controller::MPPIController"
+    #   time_steps: 56
+    #   model_dt: 0.05
+    #   batch_size: 2000
+    #   ax_max: 0.5
+    #   ax_min: -0.5
+    #   az_max: 2.0
+    #   vx_std: 0.2
+    #   vy_std: 0.2
+    #   wz_std: 0.4
+    #   vx_max: 0.8
+    #   vx_min: -0.2
+    #   vy_max: 0.0
+    #   wz_max: 1.5
+    #   iteration_count: 1
+    #   prune_distance: 1.7
+    #   transform_tolerance: 0.1
+    #   temperature: 0.3
+    #   gamma: 0.015
+    #   motion_model: "DiffDrive"
+    #   visualize: false
+    #   regenerate_noises: true
+    #   TrajectoryVisualizer:
+    #     trajectory_step: 5
+    #     time_step: 3
+    #   AckermannConstraints:
+    #     min_turning_r: 0.2
+    #   critics: ["ConstraintCritic", "CostCritic", "GoalCritic", "GoalAngleCritic", "PathAlignCritic",
+    #             "PathFollowCritic", "PathAngleCritic", "PreferForwardCritic"]
+    #   ConstraintCritic: {enabled: true, cost_power: 1, cost_weight: 4.0}
+    #   GoalCritic: {enabled: true, cost_power: 1, cost_weight: 5.0, threshold_to_consider: 1.4}
+    #   GoalAngleCritic: {enabled: true, cost_power: 1, cost_weight: 3.0, threshold_to_consider: 0.5}
+    #   PreferForwardCritic: {enabled: true, cost_power: 1, cost_weight: 5.0, threshold_to_consider: 0.5}
+    #   CostCritic:
+    #     enabled: true
+    #     cost_power: 1
+    #     cost_weight: 3.81
+    #     critical_cost: 300.0
+    #     consider_footprint: true
+    #     collision_cost: 1000000.0
+    #     near_goal_distance: 1.0
+    #     trajectory_point_step: 2
+    #   PathAlignCritic: {enabled: true, cost_power: 1, cost_weight: 14.0, max_path_occupancy_ratio: 0.05,
+    #                     trajectory_point_step: 4, threshold_to_consider: 0.5, offset_from_furthest: 20,
+    #                     use_path_orientations: false}
+    #   PathFollowCritic: {enabled: true, cost_power: 1, cost_weight: 5.0, offset_from_furthest: 5,
+    #                      threshold_to_consider: 1.4}
+    #   PathAngleCritic: {enabled: true, cost_power: 1, cost_weight: 2.0, offset_from_furthest: 4,
+    #                     threshold_to_consider: 0.5, max_angle_to_furthest: 1.0, mode: 0}
+
+local_costmap:
+  local_costmap:
+    ros__parameters:
+      update_frequency: 5.0
+      publish_frequency: 2.0
+      global_frame: odom
+      robot_base_frame: base_footprint
+      rolling_window: true
+      width: 5
+      height: 5
+      resolution: 0.05
+      footprint: "[[0.35, 0.25], [0.35, -0.25], [-0.35, -0.25], [-0.35, 0.25]]"
+      footprint_padding: 0.05
+      plugins: ["obstacle_layer", "voxel_layer", "inflation_layer"]
+      # Both lidars (2D). Points on the chassis from the corner lidars' edge beams are removed by
+      # footprint clearing.
+      obstacle_layer:
+        plugin: "nav2_costmap_2d::ObstacleLayer"
+        enabled: true
+        footprint_clearing_enabled: true
+        combination_method: 1
+        observation_sources: scan_front scan_rear
+        scan_front:
+          topic: /scan_front
+          data_type: "LaserScan"
+          sensor_frame: lidar_front_link
+          clearing: true
+          marking: true
+          max_obstacle_height: 2.0
+          min_obstacle_height: 0.0
+          raytrace_max_range: 6.0
+          raytrace_min_range: 0.0
+          obstacle_max_range: 5.0
+          obstacle_min_range: 0.0
+          inf_is_valid: false
+        scan_rear:
+          topic: /scan_rear
+          data_type: "LaserScan"
+          sensor_frame: lidar_rear_link
+          clearing: true
+          marking: true
+          max_obstacle_height: 2.0
+          min_obstacle_height: 0.0
+          raytrace_max_range: 6.0
+          raytrace_min_range: 0.0
+          obstacle_max_range: 5.0
+          obstacle_min_range: 0.0
+          inf_is_valid: false
+      # Depth camera: everything 0.05 - 1.8 m high in front of the robot (incl. obstacles below the
+      # 0.20 m scan plane). A separate layer, so lidar rays passing over a low obstacle don't clear it.
+      voxel_layer:
+        plugin: "nav2_costmap_2d::VoxelLayer"
+        enabled: true
+        publish_voxel_map: true
+        footprint_clearing_enabled: true
+        combination_method: 1
+        origin_z: 0.0
+        z_resolution: 0.12
+        z_voxels: 16
+        max_obstacle_height: 1.8
+        mark_threshold: 0
+        unknown_threshold: 15
+        observation_sources: depth_camera
+        depth_camera:
+          topic: /camera/points
+          data_type: "PointCloud2"
+          sensor_frame: camera_link
+          clearing: true
+          marking: true
+          min_obstacle_height: 0.05
+          max_obstacle_height: 1.8
+          obstacle_min_range: 0.1
+          obstacle_max_range: 3.0
+          raytrace_min_range: 0.1
+          raytrace_max_range: 3.5
+          expected_update_rate: 1.5
+      inflation_layer:
+        plugin: "nav2_costmap_2d::InflationLayer"
+        cost_scaling_factor: 3.0
+        inflation_radius: 0.65
+      always_send_full_costmap: true
+
+global_costmap:
+  global_costmap:
+    ros__parameters:
+      update_frequency: 2.0
+      publish_frequency: 1.0
+      global_frame: map
+      robot_base_frame: base_footprint
+      resolution: 0.05
+      track_unknown_space: true
+      footprint: "[[0.35, 0.25], [0.35, -0.25], [-0.35, -0.25], [-0.35, 0.25]]"
+      footprint_padding: 0.05
+      # camera_layer is in the global map too: the planner must route around the low obstacle the
+      # lidars cannot see, otherwise RPP only stops in front of it.
+      plugins: ["static_layer", "obstacle_layer", "camera_layer", "inflation_layer"]
+      filters: ["keepout_filter", "speed_filter"]
+      static_layer:
+        plugin: "nav2_costmap_2d::StaticLayer"
+        map_subscribe_transient_local: true
+      obstacle_layer:
+        plugin: "nav2_costmap_2d::ObstacleLayer"
+        enabled: true
+        footprint_clearing_enabled: true
+        observation_sources: scan_front scan_rear
+        scan_front:
+          topic: /scan_front
+          data_type: "LaserScan"
+          sensor_frame: lidar_front_link
+          clearing: true
+          marking: true
+          max_obstacle_height: 2.0
+          raytrace_max_range: 8.0
+          obstacle_max_range: 7.0
+        scan_rear:
+          topic: /scan_rear
+          data_type: "LaserScan"
+          sensor_frame: lidar_rear_link
+          clearing: true
+          marking: true
+          max_obstacle_height: 2.0
+          raytrace_max_range: 8.0
+          obstacle_max_range: 7.0
+      camera_layer:
+        plugin: "nav2_costmap_2d::VoxelLayer"
+        enabled: true
+        footprint_clearing_enabled: true
+        origin_z: 0.0
+        z_resolution: 0.12
+        z_voxels: 16
+        max_obstacle_height: 1.8
+        mark_threshold: 0
+        observation_sources: depth_camera
+        depth_camera:
+          topic: /camera/points
+          data_type: "PointCloud2"
+          sensor_frame: camera_link
+          clearing: true
+          marking: true
+          min_obstacle_height: 0.05
+          max_obstacle_height: 1.8
+          obstacle_min_range: 0.1
+          obstacle_max_range: 3.0
+          raytrace_min_range: 0.1
+          raytrace_max_range: 3.5
+      inflation_layer:
+        plugin: "nav2_costmap_2d::InflationLayer"
+        cost_scaling_factor: 3.0
+        inflation_radius: 0.65
+      keepout_filter:
+        plugin: "nav2_costmap_2d::KeepoutFilter"
+        enabled: true
+        filter_info_topic: /costmap_filter_info_keepout
+      speed_filter:
+        plugin: "nav2_costmap_2d::SpeedFilter"
+        enabled: true
+        filter_info_topic: /costmap_filter_info_speed
+        speed_limit_topic: /speed_limit
+      always_send_full_costmap: true
+
+planner_server:
+  ros__parameters:
+    expected_planner_frequency: 20.0
+    costmap_update_timeout: 1.0
+    planner_plugins: ["GridBased"]
+    GridBased:
+      plugin: "nav2_smac_planner::SmacPlanner2D"
+      tolerance: 0.25
+      downsample_costmap: false
+      downsampling_factor: 1
+      allow_unknown: true
+      max_iterations: 1000000
+      max_on_approach_iterations: 1000
+      max_planning_time: 2.0
+      cost_travel_multiplier: 2.0       # prefer the middle of aisles
+      use_final_approach_orientation: false
+      smoother:
+        max_iterations: 1000
+        w_smooth: 0.3
+        w_data: 0.2
+        tolerance: 1.0e-10
+
+smoother_server:
+  ros__parameters:
+    smoother_plugins: ["simple_smoother"]
+    simple_smoother:
+      plugin: "nav2_smoother::SimpleSmoother"
+      tolerance: 1.0e-10
+      max_its: 1000
+      do_refinement: true
+
+behavior_server:
+  ros__parameters:
+    enable_stamped_cmd_vel: true
+    local_costmap_topic: local_costmap/costmap_raw
+    global_costmap_topic: global_costmap/costmap_raw
+    local_footprint_topic: local_costmap/published_footprint
+    global_footprint_topic: global_costmap/published_footprint
+    cycle_frequency: 10.0
+    behavior_plugins: ["spin", "backup", "drive_on_heading", "assisted_teleop", "wait"]
+    spin:
+      plugin: "nav2_behaviors::Spin"
+    backup:
+      plugin: "nav2_behaviors::BackUp"
+    drive_on_heading:
+      plugin: "nav2_behaviors::DriveOnHeading"
+    wait:
+      plugin: "nav2_behaviors::Wait"
+    assisted_teleop:
+      plugin: "nav2_behaviors::AssistedTeleop"
+    local_frame: odom
+    global_frame: map
+    robot_base_frame: base_footprint
+    transform_tolerance: 0.2
+    simulate_ahead_time: 2.0
+    max_rotational_vel: 1.0
+    min_rotational_vel: 0.3
+    rotational_acc_lim: 2.0
+
+waypoint_follower:
+  ros__parameters:
+    loop_rate: 20
+    stop_on_failure: false
+    action_server_result_timeout: 900.0
+    waypoint_task_executor_plugin: "wait_at_waypoint"
+    wait_at_waypoint:
+      plugin: "nav2_waypoint_follower::WaitAtWaypoint"
+      enabled: true
+      waypoint_pause_duration: 200
+
+velocity_smoother:
+  ros__parameters:
+    enable_stamped_cmd_vel: true
+    smoothing_frequency: 20.0
+    # true: the decelerating ramp after the controller stops must carry fresh stamps, otherwise
+    # diff_drive_controller drops it as older than cmd_vel_timeout
+    stamp_smoothed_velocity_with_smoothing_time: true
+    scale_velocities: false
+    feedback: "OPEN_LOOP"
+    max_velocity: [0.8, 0.0, 1.5]       # robot spec 1.2 m/s; 0.8 m/s in sim to start
+    min_velocity: [-0.3, 0.0, -1.5]
+    max_accel: [0.5, 0.0, 2.0]          # 0.5 m/s^2 (160 kg loaded)
+    max_decel: [-0.5, 0.0, -2.0]
+    odom_topic: /odometry/filtered
+    odom_duration: 0.1
+    deadband_velocity: [0.0, 0.0, 0.0]
+    velocity_timeout: 1.0
+
+collision_monitor:
+  ros__parameters:
+    enable_stamped_cmd_vel: true
+    base_frame_id: "base_footprint"
+    odom_frame_id: "odom"
+    cmd_vel_in_topic: "cmd_vel_smoothed"
+    cmd_vel_out_topic: "cmd_vel"
+    state_topic: "collision_monitor_state"
+    transform_tolerance: 0.2
+    source_timeout: 1.0
+    base_shift_correction: true
+    stop_pub_timeout: 2.0
+    polygons: ["FrontStop"]
+    # Hard stop if anything is within 0.20 m of the (padded) front bumper.
+    # Station goals leave ~0.65 m to the table, so this does not trigger at the stations.
+    FrontStop:
+      type: "polygon"
+      points: "[[0.60, 0.32], [0.60, -0.32], [0.40, -0.32], [0.40, 0.32]]"
+      action_type: "stop"
+      min_points: 4
+      visualize: true
+      polygon_pub_topic: "collision_monitor/front_stop"
+      enabled: true
+    observation_sources: ["scan", "depth_camera"]
+    scan:
+      type: "scan"
+      topic: "/scan"              # merged scan, robot body already removed
+      min_height: 0.15
+      max_height: 2.0
+      enabled: true
+    depth_camera:
+      type: "pointcloud"
+      topic: "/camera/points"
+      min_height: 0.05
+      max_height: 1.8
+      # An "invalid" (stale) source makes collision_monitor stop the robot. The depth cloud is the
+      # heaviest stream and lagged >1 s under GUI load, which stopped the robot and aborted goals.
+      source_timeout: 2.0
+      enabled: true
+
+docking_server:
+  ros__parameters:
+    enable_stamped_cmd_vel: true
+    controller_frequency: 50.0
+    initial_perception_timeout: 5.0
+    wait_charge_timeout: 5.0
+    dock_approach_timeout: 30.0
+    undock_linear_tolerance: 0.05
+    undock_angular_tolerance: 0.1
+    max_retries: 3
+    base_frame: "base_footprint"
+    fixed_frame: "odom"
+    dock_backwards: false          # camera is at the front, robot docks forwards
+    dock_prestaging_tolerance: 0.5
+
+    dock_plugins: ["simple_charging_dock"]
+    simple_charging_dock:
+      plugin: "opennav_docking::SimpleChargingDock"
+      docking_threshold: 0.03          # 0.05 stopped 4 cm short of the contact block
+      staging_x_offset: -0.7       # staging pose 0.7 m in front of the docked pose
+      # true: dock pose refined from the AprilTag (detected_dock_pose, published by tag_to_dock_pose.py)
+      # false: static pose from the dock database below (launch arg dock_detection:=static)
+      use_external_detection_pose: true
+      use_battery_status: false    # sim: "charging" == docked (robot_tasks/fake_battery charges when docked)
+      use_stall_detection: false
+      external_detection_timeout: 1.0
+      # apriltag_ros tag frame: z out of the tag, x right, y up. Rotate so the dock pose x axis points
+      # INTO the dock (= robot heading when docked), then step back from the tag to the docked
+      # base_footprint: tag at x -4.848 (dock backplate), docked base at -4.03 -> 0.818 m.
+      external_detection_translation_x: -0.818
+      external_detection_translation_y: 0.0
+      external_detection_rotation_roll: -1.5708
+      external_detection_rotation_pitch: 1.5708
+      external_detection_rotation_yaw: 0.0
+      filter_coef: 0.1
+
+    docks: ["charging_dock"]
+    charging_dock:
+      type: "simple_charging_dock"
+      frame: map
+      # docked base_footprint pose (world == map): bumper 2 cm from the contact block (face x -4.40).
+      # Tag at (-4.848, -4.0, 0.25) facing +x. Staging pose (0.7 m out): (-3.33, -4.0, pi).
+      pose: [-4.03, -4.0, 3.14159]
+
+    controller:
+      k_phi: 3.0
+      k_delta: 2.0
+      v_linear_min: 0.10
+      v_linear_max: 0.20
+      use_collision_detection: true
+      costmap_topic: "local_costmap/costmap_raw"
+      footprint_topic: "local_costmap/published_footprint"
+      transform_tolerance: 0.2
+      projection_time: 3.0
+      simulation_step: 0.1
+      # Collisions are ignored within this distance of the (0.25 m projected) docking target. The
+      # check counts the inscribed-inflation band (0.30 m) around the dock as collision, and with
+      # a 0.40 m padded half-length the robot enters it ~0.70 m before the dock face. 0.3 failed every try.
+      dock_collision_threshold: 0.7
+
+# ---- costmap filter infrastructure (launched by navigation.launch.py) ----
+keepout_filter_mask_server:
+  ros__parameters:
+    topic_name: /keepout_filter_mask
+    # yaml_filename set by launch (robot_nav/masks/keepout_mask.yaml)
+
+keepout_costmap_filter_info_server:
+  ros__parameters:
+    type: 0                         # keepout
+    filter_info_topic: /costmap_filter_info_keepout
+    mask_topic: /keepout_filter_mask
+    base: 0.0
+    multiplier: 1.0
+
+speed_filter_mask_server:
+  ros__parameters:
+    topic_name: /speed_filter_mask
+    # yaml_filename set by launch (robot_nav/masks/speed_mask.yaml)
+
+speed_costmap_filter_info_server:
+  ros__parameters:
+    type: 2                         # absolute speed limit: speed = base + multiplier * mask (m/s)
+    filter_info_topic: /costmap_filter_info_speed
+    mask_topic: /speed_filter_mask
+    base: 0.0
+    multiplier: 0.01                # mask value 30 -> 0.3 m/s
+
+# ---- AprilTag detection for docking (apriltag_ros) ----
+apriltag:
+  ros__parameters:
+    image_transport: raw
+    family: 36h11
+    size: 0.20                      # black square edge (m); plate with white border is 0.25 m
+    max_hamming: 0
+    detector:
+      threads: 2
+      decimate: 2.0
+      blur: 0.0
+      refine: true
+      sharpening: 0.25
+      debug: false
+    pose_estimation_method: "pnp"
+    tag:
+      ids: [0]
+      frames: ["dock_tag"]
+      sizes: [0.20]
+
+tag_to_dock_pose:
+  ros__parameters:
+    tag_frame: dock_tag
+    output_topic: /detected_dock_pose
+
+# ---------------------------------------------------------------- lifecycle managers
+# bond_timeout: a managed node silent for this long brings the whole group down (and back up via
+# attempt_respawn_reconnection once it answers). Gazebo GUI + RViz load starved collision_monitor
+# for ~17 s once, which reset Nav2 mid-mission with the 10 s used before; 20 s rides that out.
+lifecycle_manager_navigation:
+  ros__parameters:
+    autostart: true
+    node_names: ["controller_server", "smoother_server", "planner_server", "behavior_server",
+                 "velocity_smoother", "collision_monitor", "bt_navigator", "waypoint_follower",
+                 "docking_server"]
+    bond_timeout: 20.0
+    attempt_respawn_reconnection: true
+    bond_respawn_max_duration: 10.0
+
+lifecycle_manager_filters:
+  ros__parameters:
+    autostart: true
+    node_names: ["keepout_filter_mask_server", "keepout_costmap_filter_info_server",
+                 "speed_filter_mask_server", "speed_costmap_filter_info_server"]
+    bond_timeout: 20.0
+    attempt_respawn_reconnection: true
+    bond_respawn_max_duration: 10.0

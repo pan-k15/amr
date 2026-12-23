@@ -1,0 +1,191 @@
+<?xml version="1.0"?>
+<!-- Simulation wrapper around amr_description (which is NOT modified).
+     Adds: optional payload mass, Gazebo Harmonic sensors (2x gpu_lidar, rgbd_camera, imu),
+     ros2_control (gz_ros2_control in sim, any hardware/mock plugin otherwise).
+
+     xacro args:
+       use_sim          true  -> gz_ros2_control/GazeboSimSystem + gz plugin
+                        false -> <hardware_plugin> (default mock_components/GenericSystem)
+       hardware_plugin  ros2_control hardware plugin used when use_sim:=false
+       controllers_file controllers YAML loaded by the gz_ros2_control plugin
+       payload_mass     extra kg on base_link (URDF chassis is ~42 kg, loaded robot ~160 kg)
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="amr">
+  <xacro:arg name="use_sim" default="true"/>
+  <xacro:arg name="hardware_plugin" default="mock_components/GenericSystem"/>
+  <xacro:arg name="controllers_file" default="$(find robot_simulation)/config/controllers.yaml"/>
+  <xacro:arg name="payload_mass" default="118.0"/>
+  <!-- depth stream resolution. Hardware: 640x480. Sim default 320x240: a 640x480 cloud is 7.4 MB
+       (24 B/pt) x 15 Hz per subscriber and starved both costmaps + collision_monitor over DDS. -->
+  <xacro:arg name="depth_width" default="160"/>
+  <xacro:arg name="depth_height" default="120"/>
+
+  <xacro:property name="use_sim" value="$(arg use_sim)"/>
+  <xacro:property name="payload_mass" value="$(arg payload_mass)"/>
+  <!-- wheel joint limit in amr.urdf is 15 rad/s (= 1.125 m/s with r = 0.075) -->
+  <xacro:property name="wheel_vel_limit" value="15.0"/>
+
+  <xacro:include filename="$(find amr_description)/urdf/amr.urdf"/>
+
+  <!-- ===================== payload (fixed, lumped into base_link by Gazebo) ===================== -->
+  <xacro:if value="${payload_mass > 0.0}">
+    <link name="payload_link">
+      <!-- 0.60 x 0.45 x 0.10 m slab of payload on the deck -->
+      <inertial>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <mass value="${payload_mass}"/>
+        <inertia ixx="${payload_mass / 12.0 * (0.45**2 + 0.10**2)}" ixy="0" ixz="0"
+                 iyy="${payload_mass / 12.0 * (0.60**2 + 0.10**2)}" iyz="0"
+                 izz="${payload_mass / 12.0 * (0.60**2 + 0.45**2)}"/>
+      </inertial>
+    </link>
+    <joint name="payload_joint" type="fixed">
+      <parent link="base_link"/>
+      <child link="payload_link"/>
+      <origin xyz="0 0 0.15" rpy="0 0 0"/>
+    </joint>
+  </xacro:if>
+
+  <!-- ===================== ros2_control ===================== -->
+  <xacro:macro name="state_only_joint" params="name">
+    <joint name="${name}">
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+    </joint>
+  </xacro:macro>
+
+  <ros2_control name="amr_base" type="system">
+    <hardware>
+      <xacro:if value="${use_sim}">
+        <plugin>gz_ros2_control/GazeboSimSystem</plugin>
+      </xacro:if>
+      <xacro:unless value="${use_sim}">
+        <plugin>$(arg hardware_plugin)</plugin>
+        <param name="calculate_dynamics">true</param>
+      </xacro:unless>
+    </hardware>
+    <joint name="wheel_left_joint">
+      <command_interface name="velocity">
+        <param name="min">${-wheel_vel_limit}</param>
+        <param name="max">${wheel_vel_limit}</param>
+      </command_interface>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+    </joint>
+    <joint name="wheel_right_joint">
+      <command_interface name="velocity">
+        <param name="min">${-wheel_vel_limit}</param>
+        <param name="max">${wheel_vel_limit}</param>
+      </command_interface>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+    </joint>
+    <!-- passive castors: state only, so joint_state_broadcaster publishes them and RSP has their TF -->
+    <xacro:state_only_joint name="castor_fl_swivel_joint"/>
+    <xacro:state_only_joint name="castor_fl_wheel_joint"/>
+    <xacro:state_only_joint name="castor_fr_swivel_joint"/>
+    <xacro:state_only_joint name="castor_fr_wheel_joint"/>
+    <xacro:state_only_joint name="castor_rl_swivel_joint"/>
+    <xacro:state_only_joint name="castor_rl_wheel_joint"/>
+    <xacro:state_only_joint name="castor_rr_swivel_joint"/>
+    <xacro:state_only_joint name="castor_rr_wheel_joint"/>
+  </ros2_control>
+
+  <xacro:if value="${use_sim}">
+    <gazebo>
+      <plugin filename="gz_ros2_control-system" name="gz_ros2_control::GazeboSimROS2ControlPlugin">
+        <parameters>$(arg controllers_file)</parameters>
+        <!-- /cmd_vel and /odom remaps are passed by the spawner (- -controller-ros-args) in sim.launch.py -->
+      </plugin>
+    </gazebo>
+
+    <!-- ===================== sensors ===================== -->
+    <!-- 270 deg, 12 m, 10 Hz, 0.5 deg resolution. frame ids match the URDF links. -->
+    <xacro:macro name="gz_lidar" params="name link topic">
+      <gazebo reference="${link}">
+        <sensor name="${name}" type="gpu_lidar">
+          <gz_frame_id>${link}</gz_frame_id>
+          <topic>${topic}</topic>
+          <update_rate>10</update_rate>
+          <always_on>true</always_on>
+          <visualize>false</visualize>
+          <lidar>
+            <scan>
+              <horizontal>
+                <samples>541</samples>
+                <resolution>1</resolution>
+                <min_angle>-2.35619</min_angle>
+                <max_angle>2.35619</max_angle>
+              </horizontal>
+              <vertical><samples>1</samples><resolution>1</resolution><min_angle>0</min_angle><max_angle>0</max_angle></vertical>
+            </scan>
+            <range><min>0.08</min><max>12.0</max><resolution>0.01</resolution></range>
+            <noise><type>gaussian</type><mean>0.0</mean><stddev>0.01</stddev></noise>
+          </lidar>
+        </sensor>
+      </gazebo>
+    </xacro:macro>
+    <xacro:gz_lidar name="lidar_front" link="lidar_front_link" topic="scan_front"/>
+    <xacro:gz_lidar name="lidar_rear" link="lidar_rear_link" topic="scan_rear"/>
+
+    <!-- Depth camera @ 15 Hz, ~69 deg HFOV (RGB 640x480; depth see depth_width/height), split into two Gazebo sensors on camera_link:
+         * camera (RGB): stamped camera_optical_frame (REP-103 optical), used by apriltag_ros.
+         * depth_camera: Gazebo emits its point cloud in the LINK convention (x forward, z up), not the
+           optical one, so it is stamped camera_link to make the cloud land correctly in TF.
+           Its depth image therefore also carries camera_link (sim-only quirk, see README).
+         A single rgbd_camera would force one frame_id on all outputs. -->
+    <gazebo reference="camera_link">
+      <sensor name="camera" type="camera">
+        <gz_frame_id>camera_optical_frame</gz_frame_id>
+        <topic>camera/image</topic>
+        <update_rate>15</update_rate>
+        <always_on>true</always_on>
+        <visualize>false</visualize>
+        <camera>
+          <camera_info_topic>camera/camera_info</camera_info_topic>
+          <horizontal_fov>1.2043</horizontal_fov>
+          <image><width>640</width><height>480</height><format>R8G8B8</format></image>
+          <clip><near>0.05</near><far>15.0</far></clip>
+          <noise><type>gaussian</type><mean>0.0</mean><stddev>0.005</stddev></noise>
+        </camera>
+      </sensor>
+      <sensor name="depth_camera" type="depth_camera">
+        <gz_frame_id>camera_link</gz_frame_id>
+        <!-- own gz namespace: a depth_camera ALSO publishes camera_info next to its image topic; under
+             camera/ that collided with the RGB camera_info (two different K on /camera/camera_info,
+             which corrupted AprilTag pose estimates). The bridge maps these back to /camera/depth/*. -->
+        <topic>depth_camera/depth_image</topic>
+        <update_rate>15</update_rate>
+        <always_on>true</always_on>
+        <visualize>false</visualize>
+        <camera>
+          <camera_info_topic>depth_camera/camera_info</camera_info_topic>
+          <horizontal_fov>1.2043</horizontal_fov>
+          <image><width>$(arg depth_width)</width><height>$(arg depth_height)</height><format>R_FLOAT32</format></image>
+          <clip><near>0.10</near><far>5.0</far></clip>
+        </camera>
+      </sensor>
+    </gazebo>
+
+    <gazebo reference="imu_link">
+      <sensor name="imu" type="imu">
+        <gz_frame_id>imu_link</gz_frame_id>
+        <topic>imu</topic>
+        <update_rate>100</update_rate>
+        <always_on>true</always_on>
+        <imu>
+          <angular_velocity>
+            <x><noise type="gaussian"><mean>0</mean><stddev>2e-4</stddev></noise></x>
+            <y><noise type="gaussian"><mean>0</mean><stddev>2e-4</stddev></noise></y>
+            <z><noise type="gaussian"><mean>0</mean><stddev>2e-4</stddev></noise></z>
+          </angular_velocity>
+          <linear_acceleration>
+            <x><noise type="gaussian"><mean>0</mean><stddev>1.7e-2</stddev></noise></x>
+            <y><noise type="gaussian"><mean>0</mean><stddev>1.7e-2</stddev></noise></y>
+            <z><noise type="gaussian"><mean>0</mean><stddev>1.7e-2</stddev></noise></z>
+          </linear_acceleration>
+        </imu>
+      </sensor>
+    </gazebo>
+  </xacro:if>
+</robot>

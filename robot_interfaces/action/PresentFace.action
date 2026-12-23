@@ -1,0 +1,5 @@
+# Turn the carried rack so that one face points at the picker of the current station.
+uint8 face           # 0-3, counter-clockwise from above; 0 = the rack's own +X side
+---
+bool success
+---

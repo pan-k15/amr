@@ -1,0 +1,16 @@
+# Named poses in the map frame (== Gazebo world frame, see robot_simulation/scripts/gen_world.py).
+# yaw in radians. Goals leave ~0.65 m between the bumper and the station table.
+stations:
+  pickup_1: {x: 0.0,  y: 7.2,  yaw: 1.5708}    # table at (0, 8.6)
+  pickup_2: {x: 0.0,  y: -7.2, yaw: -1.5708}   # table at (0, -8.6)
+  drop_1:   {x: 22.2, y: 5.0,  yaw: 0.0}       # table at (23.6, 5)
+  drop_2:   {x: 22.2, y: -5.0, yaw: 0.0}       # table at (23.6, -5)
+  # Charging dock: this is the docking STAGING pose (0.7 m in front of the docked pose
+  # [-4.03, -4.0, pi] configured in robot_nav/config/nav2_params.yaml, dock id below).
+  dock:     {x: -3.33, y: -4.0, yaw: 3.14159, dock_id: charging_dock, dock_type: simple_charging_dock}
+
+# Named routes (lists of stations) that can be queued (mission_runner default_route, mission_api POST /missions).
+routes:
+  pickup_drop: [pickup_1, drop_1, pickup_2, drop_2]
+  line_1: [pickup_1, drop_1]
+  line_2: [pickup_2, drop_2]
